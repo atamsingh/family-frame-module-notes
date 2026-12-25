@@ -1,7 +1,7 @@
 # Notes
 
 Short notes on the wall for [Family Frame](https://github.com/atamsingh/family-frame), like "Dentist forms are on the
-counter". Anyone can add one, fix it, pin it to the top and tick it off.
+counter". Anyone can add one, fix it, pin it to the top and tick it off. A little face shows who added it.
 
 ## Install
 
@@ -11,7 +11,7 @@ In your frame, open Settings, then Modules, press Add a module and paste this:
 atamsingh/family-frame-module-notes
 ```
 
-There's nothing to set up.
+There's nothing to set up. For faces, add your family in Settings, under Family.
 
 ## On the wall
 
@@ -21,6 +21,7 @@ There's nothing to set up.
   mistake.
 - **Tap +** to write one, or anywhere else for the full page.
 - Pinned notes are at the top, in bold and with a pin. Under them, the newest is first.
+- The face of whoever added a note comes after its last word, where there's room. Words always come first.
 - The text is as big as fits. When there are too many notes for the tile, it says how many more there are.
 
 Sizes: 6x4, 6x6, 6x2, 4x4, 4x6, 12x4 and 12x6.
@@ -30,12 +31,17 @@ Sizes: 6x4, 6x6, 6x2, 4x4, 4x6, 12x4 and 12x6.
 ![The full page, by day and at night](docs/page.png)
 
 - **Write** at the top. Press the pin next to it for a note that matters. A note has room for 300 characters.
+- **Whose is it?** The note is on the wall first. Then, on a screen everyone shares, the frame asks who you are, once.
+  Skip it and the note has no face.
+- **Wrong face?** Tap it and choose someone else, or nobody. For a note without a face, tap its words and then the person
+  at the top.
 - **Fix** a note by tapping its words. If someone else changed it at the same time, you're told before yours is saved.
 - **Pin** or unpin with the pin on its right.
+- Fixing, pinning, ticking and bringing back never ask who you are, and keep the face.
 - **Done** notes are at the bottom for a week, at most 50 of them. Tap the circle to bring one back, or the bin to delete it
   now.
 
-It goes back to the wall by itself after two minutes without a touch, or ten when a note is half written.
+Half a note is kept for ten minutes, also when you go back to the wall. In a family of one there are no faces.
 
 ## Themes
 

@@ -17,22 +17,27 @@ const css = `
   .pinned .words { font-weight: 700; }
   .off .words { color: var(--dim); text-decoration: line-through; font-weight: 400; }
   .problem { color: var(--danger); }
+  /* A face signs the note, after its last word. Just less than a line high, so it never makes one taller.
+     (The frame styles faces in place, so changing that takes !important.) */
+  .face { display: inline-block; vertical-align: top !important; font-size: .8em; font-weight: 400; line-height: 1; margin: .03em 0 0 .3em; }
   .none { color: var(--dim); }
 
-  .tile { --tap: 2.2em; --row: 0px; height: 100%; display: grid; grid-template: "head" auto "list" minmax(0, 1fr) "more" auto "problem" auto / minmax(0, 1fr); padding: .35em .5em; cursor: pointer; }
-  @media (pointer: coarse) { .tile { --tap: max(2.2em, 32px); --row: 32px; } }
+  .tile { --tap: 2em; --row: 0px; height: 100%; display: grid; grid-template: "head" auto "list" minmax(0, 1fr) "more" auto "problem" auto / minmax(0, 1fr); padding: .35em .5em; cursor: pointer; }
+  @media (pointer: coarse) { .tile { --tap: max(2em, 32px); --row: 32px; } }
   .tile header { display: flex; align-items: center; gap: .4em; }
   .open { flex: 1; min-width: 0; min-height: var(--tap); padding: 0 .4em; font-size: 1.1em; }
   .plus { width: var(--tap); height: var(--tap); display: grid; place-items: center; border-radius: .6em; background: var(--field); }
   .tile .list { grid-area: list; column-fill: auto; column-gap: 1em; overflow: hidden; }
   .tile .two { columns: 2; }
   .tile li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; break-inside: avoid; line-height: 1.25; }
-  .tile .check { width: max(1.9em, var(--row)); min-height: max(1.65em, var(--row)); align-self: stretch; }
+  .tile .check { width: max(1.8em, var(--row)); min-height: max(1.65em, var(--row)); align-self: stretch; }
   .tile .words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); overflow: hidden; margin: .15em 0; }
   .tile li > svg { width: 1em; height: 1em; margin: 0 .35em; }
   .tile .none, .tile .problem, .tile .more { padding: 0 .45em; }
   .more { grid-area: more; color: var(--dim); font-weight: 600; }
   .tile .problem { grid-area: problem; }
+  .tile .list:not(.faces) .face { display: none !important; }
+  .last { white-space: nowrap; }
   .low { grid-template: "list head" minmax(0, 1fr) "more head" auto "problem problem" auto / minmax(0, 1fr) auto; }
   .low header { grid-area: head; } .low .open { display: none; }
   .low .list { align-content: center; }
@@ -55,11 +60,12 @@ const css = `
   .page .list { columns: 16em; column-gap: 1.6em; }
   .page li { display: flex; align-items: stretch; break-inside: avoid; border-bottom: 1px solid var(--line); }
   .page li.now { background: var(--field); border-radius: .5em; }
-  .page li button { min-width: var(--tap); min-height: 2.8em; display: grid; place-items: center; }
-  .page li .change { flex: 1; min-width: 0; grid-template-columns: minmax(0, 1fr) auto; gap: .5em; place-items: center stretch; padding: .35em .3em; line-height: 1.3; }
-  .page li p { flex: 1; min-width: 0; align-self: center; padding: .35em .3em; line-height: 1.3; }
-  .change .words { font-size: 1.1em; }
-  .change svg, .pin, .bin { color: var(--dim); } .change svg { width: 1em; height: 1em; }
+  .page li > button { min-width: var(--tap); min-height: 2.8em; display: grid; place-items: center; }
+  .page li > .edit { min-width: 1.8em; }
+  .page li p { flex: 1; min-width: 0; align-content: center; padding: .35em .3em; font-size: 1.1em; line-height: 1.3; }
+  .page li .change { cursor: pointer; }
+  .page button.face { position: relative; } .page button.face::after { content: ""; position: absolute; inset: -.8em; }
+  .edit, .pin, .bin, .adder { color: var(--dim); } .edit svg { width: 1em; height: 1em; }
   .page .none { padding: 2em .3em; text-align: center; }
   h2 { font-size: 1em; margin: 1.4em .3em .3em; } h2 small { font-size: .9em; font-weight: 400; color: var(--dim); margin-left: .5em; }
 `;
@@ -70,6 +76,7 @@ const ICONS = {
   pin: '<path d="M8.5 4h7M10 4v5.5L7 14h10l-3-4.5V4"/><path d="M12 14v6.5"/>',
   plus: '<path d="M12 5.5v13M5.5 12h13"/>',
   back: '<path d="M14.5 5.5L8 12l6.5 6.5"/>',
+  person: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/>',
   edit: '<path d="M5 19h3.5L19 8.5 15.5 5 5 15.5zM13 7.5l3.5 3.5"/>',
   bin: '<path d="M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7M10.3 10.5v5.5M13.7 10.5v5.5"/>',
 };
@@ -95,12 +102,29 @@ function redraw(box, ...children) {
   if (id) [...box.querySelectorAll("li")].find((li) => li.dataset.id === id)?.querySelector(`.${kind}`)?.focus({ preventScroll: true });
 }
 
+/** The face of whoever added it, if there is one. A family of one has none: it would be the same on every note. */
+const faceOf = (frame, { by }) => (by && (frame.example || frame.people().length > 1) && frame.face(by)) || null;
+
+/** Puts a note's words in `el`, with the face after them. The last word goes along when the face needs a new line. */
+function signed(el, note, face) {
+  if (!face) {
+    el.append(note.text);
+    return el;
+  }
+  face.classList.add("face");
+  const last = /(?<!\S)\S{1,15}$/.exec(note.text)?.[0] ?? "";
+  const before = note.text.slice(0, note.text.length - last.length);
+  el.append(before, make("span", { className: "last" }, last, face));
+  return el;
+}
+
 const example = () => {
-  const open = ["Dentist forms are on the counter", "Call the plumber", "Library books are due on Friday", "Parcel for next door is in the hall"];
+  const open = ["Dentist forms are on the counter", "Call the plumber", "Library books are due on Friday", "Parcel for next door in the hall"];
+  const people = [{ name: "Sam", color: "#b4552d" }, { name: "Robin", color: "#2d6a4f" }, { name: "Alex", color: "#5b4b9a" }];
   return {
     rev: 1,
-    open: open.map((text, i) => ({ id: `${i}`, text, pinned: i === 0, at: 9 - i, done: null })),
-    done: [{ id: "9", text: "Buy a birthday card", pinned: false, at: 1, done: 1 }],
+    open: open.map((text, i) => ({ id: `${i}`, text, pinned: i === 0, at: 9 - i, done: null, by: people[i] ?? null })),
+    done: [{ id: "9", text: "Buy a birthday card", pinned: false, at: 1, done: 1, by: people[1] }],
   };
 };
 
@@ -140,18 +164,18 @@ function keep(frame, draw, problem) {
     if (text) told = setTimeout(() => { problem.textContent = ""; draw(notes); }, PROBLEM_MS);
   };
 
-  /** Does one thing, and says so if it didn't work. */
+  /** Does one thing, and says so if it didn't work. Gives the server's answer, or null. */
   const send = async (path, body) => {
-    if (frame.example) return false;
+    if (frame.example) return null;
     sending++;
     try {
       const state = await frame.call(path, body);
       if (state.rev >= newest.rev) newest = state;
       tell("");
-      return true;
+      return state;
     } catch (e) {
       tell(e.message);
-      return false;
+      return null;
     } finally {
       sending--;
       show();
@@ -202,9 +226,6 @@ const LOOKS = [[1.75, 99, "one"], [1.75, 99], [1.5, 99], [1.3, 99], [1.5, 4], [1
 /** More than any tile has room for. */
 const MOST_ROWS = 30;
 
-/** Set by the tile's plus, for the page that opens next. */
-let adding = false;
-
 function tile(el, frame) {
   const count = make("span", { className: "count" });
   const list = make("ul", { className: "list" });
@@ -213,14 +234,14 @@ function tile(el, frame) {
   el.append(make("div", { className: `tile${frame.rows < 3 ? " low" : ""}`, onclick: () => frame.openFull() },
     make("header", {},
       make("button", { className: "open", "aria-label": "Notes. Open" }, "Notes", count),
-      make("button", { className: "plus", "aria-label": "Add a note", onclick: () => { adding = true; } }, icon("plus"))),
+      make("button", { className: "plus", "aria-label": "Add a note", onclick: (e) => { e.stopPropagation(); frame.openFull({ add: true }); } }, icon("plus"))),
     list, more, problem));
 
   /** Picks the first look where everything fits. In the last one, the notes there's no room for are counted instead. */
   let unseen = 0;
-  const fit = () => {
+  const fits = () => list.scrollHeight <= list.clientHeight + 1 && list.scrollWidth <= list.clientWidth + 1;
+  const fitWords = () => {
     const rows = [...list.children];
-    const fits = () => list.scrollHeight <= list.clientHeight + 1 && list.scrollWidth <= list.clientWidth + 1;
     more.hidden = true;
     for (const row of rows) row.hidden = false;
     for (const [size, lines, one] of LOOKS) {
@@ -237,11 +258,24 @@ function tile(el, frame) {
       rows[shown - 1].hidden = true;
     }
   };
+  /** Faces come last. When not all fit, the ones that would need a line of their own go, and never one on a note that's cut. */
+  const fit = () => {
+    list.classList.remove("faces");
+    fitWords();
+    const signed = [...list.querySelectorAll(".face")].map((face) => ({ face, words: face.closest(".words") }));
+    for (const s of signed) s.height = s.words.clientHeight;
+    const hide = (when) => { for (const s of signed) s.face.hidden = when(s); };
+    hide(() => false);
+    list.classList.add("faces");
+    hide(({ words }) => words.scrollHeight > words.clientHeight + 4);
+    if (!fits()) hide(({ words, height }) => words.scrollHeight > height + 4);
+    if (!fits()) list.classList.remove("faces");
+  };
   const data = keep(frame, ({ open }) => {
     unseen = Math.max(0, open.length - MOST_ROWS);
     count.textContent = open.filter((n) => !n.done).length || "";
     redraw(list, ...(open.length
-      ? open.slice(0, MOST_ROWS).map((n) => make("li", { "data-id": n.id, className: `${n.pinned ? "pinned" : ""}${n.done ? " off" : ""}` }, data.check(n), make("span", { className: "words" }, n.text), n.pinned && icon("pin")))
+      ? open.slice(0, MOST_ROWS).map((n) => make("li", { "data-id": n.id, className: `${n.pinned ? "pinned" : ""}${n.done ? " off" : ""}` }, data.check(n), signed(make("span", { className: "words" }), n, faceOf(frame, n)), n.pinned && icon("pin")))
       : [make("li", { className: "none" }, "No notes")]));
     fit();
   }, problem);
@@ -255,38 +289,39 @@ function tile(el, frame) {
 
 // ---- the full page
 
-/** Back to the wall after this long untouched, or longer with something half written. */
-const IDLE_MS = 2 * 60_000;
-const IDLE_WRITING_MS = 10 * 60_000;
-
 /**
  * What's being written. Outside the page, because a keyboard opening can resize the screen, and then the frame draws the
- * page again. `fix` is the note being changed: its `id`, what it `was`, and the `text` so far.
+ * page again. `fix` is the note being changed: its `id`, what it `was`, and the `text` so far. `at` is the last key press.
  */
-const nothing = () => ({ text: "", pinned: false, fix: null });
+const nothing = () => ({ text: "", pinned: false, fix: null, at: Date.now() });
 let writing = nothing();
+/** After this long it's someone else at the wall, who shouldn't find half a note. */
+const FORGET_MS = 10 * 60_000;
+let saving = false;
+/** Draws the form of the page that's there now, also after a save that began before the page was drawn again. */
+let drawForm = () => {};
 
 function page(el, frame) {
-  let idle;
+  if (Date.now() - writing.at > FORGET_MS) writing = nothing();
   const count = make("span", { className: "count" });
   const problem = make("p", { className: "problem", role: "alert" });
   const lists = make("div", { className: "scroll" });
   const field = make("textarea", { rows: 1, maxLength: 300, autocomplete: "off", enterKeyHint: "done" });
   const pin = make("button", { className: "btn square pin", type: "button" }, icon("pin"));
+  const adder = make("button", { className: "btn square adder", type: "button" });
   const save = make("button", { className: "btn main" });
   const cancel = make("button", { className: "btn", type: "button" }, "Cancel");
 
-  const leave = () => {
-    writing = nothing();
-    frame.close();
-  };
-  const stir = () => {
-    clearTimeout(idle);
-    if (!frame.example) idle = setTimeout(leave, writing.text || writing.fix ? IDLE_WRITING_MS : IDLE_MS);
+  const find = (id) => [...data.notes.open, ...data.notes.done].find((n) => n.id === id);
+  const whose = ({ by }) => `Added by ${frame.people().find((p) => p.id === by)?.name ?? "nobody"}. Change`;
+  /** Puts another face on a note. Closing the question changes nothing. */
+  const repick = async (note) => {
+    const by = await frame.pick("Who added this?");
+    if (by !== undefined && by !== note.by) await data.send("by", { id: note.id, by });
   };
 
   /** One form at the top, for a new note or to change one. The lists below can then change without taking it away. */
-  const drawForm = () => {
+  drawForm = () => {
     const { fix } = writing;
     field.value = fix ? fix.text : writing.text;
     field.placeholder = "Write a note…";
@@ -296,41 +331,58 @@ function page(el, frame) {
     pin.setAttribute("aria-label", "Pin it to the top");
     save.textContent = fix ? "Save" : "Add";
     cancel.hidden = !fix;
+    save.disabled = saving;
+    drawAdder();
+  };
+  /** Who added the note that's being changed: here, because one that has nobody has no face to press. */
+  const drawAdder = () => {
+    const note = writing.fix && find(writing.fix.id);
+    adder.hidden = !note || frame.people().length < 2;
+    if (adder.hidden) return;
+    adder.replaceChildren(faceOf(frame, note) ?? icon("person"));
+    adder.setAttribute("aria-label", whose(note));
+    adder.onclick = () => repick(note);
   };
   const change = (note) => {
     writing.fix = note && { id: note.id, was: note.text, text: note.text };
+    writing.at = Date.now();
     data.tell("");
     drawForm();
     draw(data.notes);
     if (note) field.focus();
-    stir();
   };
-  field.oninput = () => { (writing.fix ?? writing).text = field.value; stir(); };
+  field.oninput = () => {
+    (writing.fix ?? writing).text = field.value;
+    writing.at = Date.now();
+  };
   pin.onclick = () => { writing.pinned = !writing.pinned; drawForm(); field.focus(); };
   cancel.onclick = () => change(null);
 
   const submit = async (e) => {
     e.preventDefault();
-    if (save.disabled) return;
+    if (saving) return;
     const { fix, pinned } = writing;
     const text = field.value;
     if (!text.trim()) return field.focus();
-    save.disabled = true;
+    saving = true;
+    drawForm();
     // Told once that someone else changed it, saving again means it.
-    const was = fix?.told ? [...data.notes.open, ...data.notes.done].find((n) => n.id === fix.id)?.text : fix?.was;
-    const ok = await (fix ? data.send("text", { id: fix.id, text, was }) : data.send("add", { text, pinned }));
-    save.disabled = false;
-    if (!ok) {
-      if (fix) fix.told = true;
-      return;
-    }
-    if (fix) return writing.fix === fix && change(null);
-    // Unless they were already writing the next one.
-    if (writing.text === text) Object.assign(writing, { text: "", pinned: false });
-    if (!writing.fix) drawForm();
+    const was = fix?.told ? find(fix.id)?.text : fix?.was;
+    const saved = await (fix ? data.send("text", { id: fix.id, text, was }) : data.send("add", { text, pinned }));
+    saving = false;
+    if (fix) {
+      if (!saved) fix.told = true;
+      else if (writing.fix === fix) writing.fix = null;
+      // Unless they were already writing the next one.
+    } else if (saved && writing.text === text) Object.assign(writing, { text: "", pinned: false });
+    drawForm();
+    draw(data.notes);
+    if (fix || !saved) return;
     lists.scrollTop = 0;
     field.focus();
-    stir();
+    // The note is on the wall already, so it doesn't matter how long an answer takes.
+    const who = saved.added && (await frame.who());
+    if (who) await data.send("by", { id: saved.added, by: who.id });
   };
   const form = make("form", {
     onsubmit: submit,
@@ -338,14 +390,16 @@ function page(el, frame) {
       if (e.key === "Enter" && e.target === field && !e.isComposing) submit(e);
       if (e.key === "Escape" && writing.fix) change(null);
     },
-  }, field, pin, cancel, save);
+  }, field, pin, adder, cancel, save);
 
   const row = (n, bin) => {
-    const words = make("span", { className: "words" }, n.text);
-    return make("li", { "data-id": n.id, className: `${n.pinned ? "pinned" : ""}${n.done ? " off" : ""}${writing.fix?.id === n.id ? " now" : ""}` }, data.check(n), ...(n.done
-      ? [make("p", {}, words), bin && make("button", { className: "bin", "aria-label": `Delete: ${n.text}`, onclick: () => data.send("delete", { id: n.id }) }, icon("bin"))]
+    const face = faceOf(frame, n);
+    const words = signed(make("p", { className: `words${n.done ? "" : " change"}`, onclick: () => { if (!n.done) change(n); } }), n,
+      face && make("button", { "aria-label": whose(n), onclick: (e) => { e.stopPropagation(); repick(n); } }, face));
+    return make("li", { "data-id": n.id, className: `${n.pinned ? "pinned" : ""}${n.done ? " off" : ""}${writing.fix?.id === n.id ? " now" : ""}` }, data.check(n), words, ...(n.done
+      ? [bin && make("button", { className: "bin", "aria-label": `Delete: ${n.text}`, onclick: () => data.send("delete", { id: n.id }) }, icon("bin"))]
       : [
-        make("button", { className: "change", "aria-label": `Change: ${n.text}`, onclick: () => change(n) }, words, icon("edit")),
+        make("button", { className: "edit", "aria-label": `Change: ${n.text}`, onclick: () => change(n) }, icon("edit")),
         make("button", { className: "pin", "aria-pressed": String(n.pinned), "aria-label": `Pin to the top: ${n.text}`, onclick: () => data.send("pin", { id: n.id, pinned: !n.pinned }) }, icon("pin")),
       ]));
   };
@@ -355,19 +409,18 @@ function page(el, frame) {
       open.length ? make("ul", { className: "list" }, ...open.map((n) => row(n, false))) : make("p", { className: "none" }, "No notes. Write one above."),
       done.length > 0 && make("h2", {}, "Done", make("small", {}, "Kept for a week. Tap the circle to bring one back.")),
       done.length > 0 && make("ul", { className: "list" }, ...done.map((n) => row(n, true))));
+    drawAdder();
   }
   const data = keep(frame, draw, problem);
 
-  el.append(make("div", { className: "page", onpointerdown: stir, onkeydown: stir },
+  el.append(make("div", { className: "page" },
     make("div", { className: "head" },
-      make("div", { className: "top" }, make("button", { className: "btn square", "aria-label": "Back", onclick: leave }, icon("back")), make("h1", {}, "Notes", count), form),
+      make("div", { className: "top" }, make("button", { className: "btn square", "aria-label": "Back", onclick: () => frame.close() }, icon("back")), make("h1", {}, "Notes", count), form),
       problem),
     lists));
   drawForm();
-  if (adding || writing.text || writing.fix) field.focus();
-  adding = false;
-  stir();
-  return { start: data.start, stop: () => { data.stop(); clearTimeout(idle); } };
+  if (frame.opened?.add || writing.text || writing.fix) field.focus();
+  return data;
 }
 
 export async function mount(el, frame) {

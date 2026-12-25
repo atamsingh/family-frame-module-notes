@@ -1,5 +1,6 @@
 // The server half: keeps the notes, and tells every screen when one changes.
-// Each note is saved by itself, as { id, text, pinned, at, done }. `done` is when it was ticked off, or null.
+// Each note is saved by itself, as { id, text, pinned, at, done, by }. `done` is when it was ticked off, or null. `by` is
+// the id of the person who added it, or null.
 
 export const LONGEST = 300;
 export const MOST = 200;
@@ -51,22 +52,32 @@ export default async function start(rails) {
   // Each says how things should be, not "the other way", so two screens doing the same is harmless.
   const doing = {
     async "/add"({ text, pinned }) {
-      const note = { id: crypto.randomUUID(), text: words(text), pinned: !!pinned, at: Date.now(), done: null };
+      const note = { id: crypto.randomUUID(), text: words(text), pinned: !!pinned, at: Date.now(), done: null, by: null };
       const { open } = sort(await all());
       const twin = open.find((n) => same(n.text, note.text));
-      if (twin) return note.pinned && !twin.pinned ? save({ ...twin, pinned: true }) : undefined;
+      if (twin) {
+        if (note.pinned && !twin.pinned) await save({ ...twin, pinned: true });
+        return;
+      }
       if (open.length >= MOST) throw new Sorry("That's a lot of notes. Tick some off first.");
-      return save(note);
+      await save(note);
+      return { added: note.id };
+    },
+    /** Who added it, or null for nobody. Comes after the note is saved, so no note waits for an answer. */
+    async "/by"({ id, by }) {
+      const note = await one(id);
+      if (by !== null && !(await rails.people()).some((p) => p.id === by)) throw new Sorry("That person isn't in the family any more.");
+      await save({ ...note, by });
     },
     /** `was` is what it said when they started typing. */
     async "/text"({ id, text, was }) {
       const note = await one(id);
       const now = words(text);
       if (note.text !== was && note.text !== now) throw new Sorry(`Someone else just changed it to “${note.text}”. Save again to use yours.`);
-      return save({ ...note, text: now });
+      await save({ ...note, text: now });
     },
     async "/pin"({ id, pinned }) {
-      return save({ ...(await one(id)), pinned: !!pinned });
+      await save({ ...(await one(id)), pinned: !!pinned });
     },
     async "/done"({ id, done }) {
       const note = await one(id);
@@ -82,10 +93,11 @@ export default async function start(rails) {
   /** One change at a time, so two screens can't undo each other's. */
   const change = (what, body) => {
     const turn = queue.then(async () => {
-      await doing[what](body);
+      const more = await doing[what](body);
       await tidy();
       rev++;
       rails.refresh();
+      return more;
     });
     queue = turn.catch(() => {});
     return turn;
@@ -97,8 +109,8 @@ export default async function start(rails) {
       try {
         if (request.method === "GET" && pathname === "/list") return Response.json(await state());
         if (request.method === "POST" && Object.hasOwn(doing, pathname)) {
-          await change(pathname, (await request.json().catch(() => null)) ?? {});
-          return Response.json(await state());
+          const more = await change(pathname, (await request.json().catch(() => null)) ?? {});
+          return Response.json({ ...(await state()), ...more });
         }
       } catch (e) {
         if (e instanceof Sorry) return Response.json({ error: e.message }, { status: 400 });

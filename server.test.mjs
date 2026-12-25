@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { beforeEach, mock, test } from "node:test";
 import start, { KEEP_DONE, KEEP_MS, LONGEST, MOST } from "./server.js";
 
-let saved, refreshed, broken, server;
+let saved, refreshed, broken, family, server;
 const rails = {
   store: {
     list: async () => [...saved].map(([key, value]) => ({ key, value: structuredClone(value) })),
@@ -14,6 +14,7 @@ const rails = {
     },
     delete: async (key) => void saved.delete(key),
   },
+  people: async () => family,
   refresh: () => refreshed++,
 };
 const ask = async (path, body) => {
@@ -30,6 +31,7 @@ beforeEach(async () => {
   saved = new Map();
   refreshed = 0;
   broken = false;
+  family = [{ id: "s", name: "Sam", color: "#b4552d" }, { id: "r", name: "Robin", color: "#2d6a4f" }];
   server = await start(rails);
 });
 const later = (ms = 1000) => mock.timers.tick(ms);
@@ -125,6 +127,41 @@ test("two screens at once don't undo each other", async () => {
   await Promise.all([ask("pin", { id, pinned: true }), ask("text", { id, was: "a typo", text: "fixed" }), ask("done", { id, done: true }), ask("done", { id, done: true }), ask("add", { text: "new" })]);
   const { open, done } = await ask("list");
   assert.deepEqual([texts(open), done.map((n) => [n.text, n.pinned])], [["new"], [["fixed", true]]]);
+});
+
+test("a note is there before anyone says whose it is, and keeps its person through every change", async () => {
+  const { added, open } = await ask("add", { text: "a", by: "s" });
+  assert.deepEqual([open[0].id, open[0].by], [added, null]);
+  await ask("by", { id: added, by: "s" });
+  // Renamed or gone from the family, it's still that person's.
+  family = [{ id: "r", name: "Robin", color: "#2d6a4f" }];
+  await ask("text", { id: added, was: "a", text: "b" });
+  await ask("pin", { id: added, pinned: true });
+  await ask("done", { id: added, done: true });
+  assert.equal((await ask("list")).done[0].by, "s");
+  server = await start(rails);
+  assert.equal((await ask("done", { id: added, done: false })).open[0].by, "s");
+  assert.equal((await ask("by", { id: added, by: "r" })).open[0].by, "r");
+  assert.equal((await ask("by", { id: added, by: null })).open[0].by, null);
+});
+
+test("only someone in the family can have added it", async () => {
+  const { id } = await add("a");
+  for (const by of ["gone", undefined, 5, {}]) assert.match((await ask("by", { id, by })).error, /in the family/);
+  assert.equal((await ask("list")).open[0].by, null);
+});
+
+test("adding what's already there doesn't take it from whoever added it", async () => {
+  const { added } = await ask("add", { text: "Call the plumber" });
+  await ask("by", { id: added, by: "s" });
+  const again = await ask("add", { text: "call the plumber" });
+  assert.deepEqual([again.added, again.open[0].by], [undefined, "s"]);
+});
+
+test("notes from before there were faces still work", async () => {
+  saved.set("note:old", { id: "old", text: "old", pinned: false, at: 1, done: null });
+  assert.equal((await ask("text", { id: "old", was: "old", text: "older" })).open[0].text, "older");
+  assert.equal((await ask("by", { id: "old", by: "r" })).open[0].by, "r");
 });
 
 test("only a ticked note can be deleted, and then it's gone everywhere", async () => {
