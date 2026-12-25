@@ -17,9 +17,8 @@ const css = `
   .pinned .words { font-weight: 700; }
   .off .words { color: var(--dim); text-decoration: line-through; font-weight: 400; }
   .problem { color: var(--danger); }
-  /* A face signs the note, after its last word. Just less than a line high, so it never makes one taller.
-     (The frame styles faces in place, so changing that takes !important.) */
-  .face { display: inline-block; vertical-align: top !important; font-size: .8em; font-weight: 400; line-height: 1; margin: .03em 0 0 .3em; }
+  /* A face signs the note, after its last word. Just less than a line high, so it never makes one taller. */
+  .face { vertical-align: top; font-size: .8em; font-weight: 400; line-height: 1; margin: .03em 0 0 .3em; }
   .none { color: var(--dim); }
 
   .tile { --tap: 2em; --row: 0px; height: 100%; display: grid; grid-template: "head" auto "list" minmax(0, 1fr) "more" auto "problem" auto / minmax(0, 1fr); padding: .35em .5em; cursor: pointer; }
@@ -36,7 +35,7 @@ const css = `
   .tile .none, .tile .problem, .tile .more { padding: 0 .45em; }
   .more { grid-area: more; color: var(--dim); font-weight: 600; }
   .tile .problem { grid-area: problem; }
-  .tile .list:not(.faces) .face { display: none !important; }
+  .tile .list:not(.faces) .face { display: none; }
   .last { white-space: nowrap; }
   .low { grid-template: "list head" minmax(0, 1fr) "more head" auto "problem problem" auto / minmax(0, 1fr) auto; }
   .low header { grid-area: head; } .low .open { display: none; }
