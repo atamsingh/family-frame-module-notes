@@ -30,6 +30,10 @@ There's nothing to set up. For faces, add your family in Settings, under Family.
 
 ![The full page, by day and at night](docs/page.png)
 
+The same on a phone:
+
+![The full page on a phone, by day and at night](docs/phone.png)
+
 - **Write** at the top. Press the pin next to it for a note that matters. A note has room for 300 characters.
 - **Whose is it?** The note is on the wall first. Then, on a screen everyone shares, the frame asks who you are, once.
   Skip it and the note has no face.

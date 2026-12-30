@@ -61,7 +61,7 @@ const css = `
 
   /* Sized in cells, like the tiles: 1em is 0.3 of one, and the top row is one cell. Only fingers need more.
      Only the notes scroll, so the top needs nothing behind it: the page may be glass. */
-  .page { --tap: 2.2em; container-type: inline-size; height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+  .page { --tap: 2.2em; container-type: inline-size; height: 100%; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
   @media (pointer: coarse) { .page { font-size: max(1em, 16px); --tap: max(2.2em, 44px); } }
   .head { padding: .55em .9em; display: grid; gap: .4em; }
   .page .scroll { overflow-y: auto; overscroll-behavior: contain; padding: 0 .9em 1.2em; }
@@ -69,6 +69,8 @@ const css = `
   h1 { font-size: 1.25em; line-height: 1.2; padding: 0 .3em; white-space: nowrap; }
   form { grid-area: form; display: flex; gap: .5em; align-items: end; }
   @container (min-width: 36em) { .top { grid-template: "back title form" / auto auto minmax(0, 1fr); } form { margin-left: .4em; } .top.fixing { align-items: end; } }
+  /* On a phone, changing a note has more buttons than there's room for beside the words. */
+  @container (max-width: 24em) { form.fixing { flex-wrap: wrap; justify-content: end; } .fixing textarea { flex: 1 0 100%; } }
   textarea { flex: 1; min-width: 0; box-sizing: border-box; min-height: var(--tap); max-height: 8em; field-sizing: content; resize: none; line-height: 1.3; padding: calc((var(--tap) - 1.3em) / 2 - 2px) .7em; border: 2px solid var(--line); border-radius: .6em; background: var(--field); }
   ::placeholder { color: var(--dim); opacity: 1; }
   .btn { min-width: var(--tap); min-height: var(--tap); padding: .3em .9em; border-radius: .6em; background: var(--field); font-weight: 600; display: flex; align-items: center; justify-content: center; gap: .4em; }
@@ -79,6 +81,7 @@ const css = `
   .page li.now { background: var(--field); border-radius: .5em; }
   .page li > button { min-width: var(--tap); min-height: 2.8em; display: grid; place-items: center; }
   .page li > .edit { min-width: 1.8em; }
+  @container (max-width: 24em) { .page li > .edit { min-width: 32px; } }
   .page li p { flex: 1; min-width: 0; align-content: center; padding: .35em .3em; font-size: 1.1em; line-height: 1.3; }
   .page li .change { cursor: pointer; }
   .page button.face { position: relative; } .page button.face::after { content: ""; position: absolute; inset: -.8em; }
@@ -479,6 +482,7 @@ function page(el, frame) {
     pin.setAttribute("aria-label", "Pin it to the top");
     save.textContent = fix ? "Save" : "Add";
     cancel.hidden = !fix;
+    form.classList.toggle("fixing", !!fix);
     save.disabled = saving;
     drawAdder();
   };
