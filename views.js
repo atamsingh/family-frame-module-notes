@@ -19,27 +19,43 @@ const css = `
   .problem { color: var(--danger); }
   /* A face signs the note, after its last word. Just less than a line high, so it never makes one taller. */
   .face { vertical-align: top; font-size: .8em; font-weight: 400; line-height: 1; margin: .03em 0 0 .3em; }
-  .none { color: var(--dim); }
 
-  .tile { --tap: 2em; --row: 0px; height: 100%; display: grid; grid-template: "head" auto "list" minmax(0, 1fr) "more" auto "problem" auto / minmax(0, 1fr); padding: .35em .5em; cursor: pointer; }
-  @media (pointer: coarse) { .tile { --tap: max(2em, 32px); --row: 32px; } }
-  .tile header { display: flex; align-items: center; gap: .4em; }
-  .open { flex: 1; min-width: 0; min-height: var(--tap); padding: 0 .4em; font-size: 1.1em; }
-  .plus { width: var(--tap); height: var(--tap); display: grid; place-items: center; border-radius: .6em; background: var(--field); }
-  .tile .list { grid-area: list; column-fill: auto; column-gap: 1em; overflow: hidden; }
-  .tile .two { columns: 2; }
-  .tile li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; break-inside: avoid; line-height: 1.25; }
-  .tile .check { width: max(1.8em, var(--row)); min-height: max(1.65em, var(--row)); align-self: stretch; }
+  /* The tile. The notes are as large as they fit: see fit(). Fingers get rows of 44px, where cells aren't smaller than that. */
+  .tile { --row: 0px; --tap: max(2em, var(--row)); height: 100%; box-sizing: border-box; padding: .35em .5em; overflow: hidden; display: grid; grid-template: "head" auto "list" minmax(0, 1fr) "more" auto "problem" auto / minmax(0, 1fr); cursor: pointer; }
+  @media (pointer: coarse) { .tile { font-size: max(1em, 12px); --row: clamp(32px, var(--cell) * .55, 44px); } }
+  .tile header { grid-area: head; display: flex; align-items: center; gap: .4em; }
+  .open { flex: 1; min-width: 0; min-height: var(--tap); padding: 0 .4em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .plus { width: var(--tap); height: var(--tap); flex: none; display: grid; place-items: center; border-radius: .6em; background: var(--field); }
+  .tile .list { grid-area: list; column-gap: 1em; overflow: hidden; }
+  .tile li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; break-inside: avoid; line-height: 1.25; padding: calc(var(--air) / 2) 0; }
+  .tile .check { width: max(min(1.8em, var(--cell) * .9), var(--row)); min-height: max(1.65em, var(--row)); align-self: stretch; }
+  .tile .check svg { width: min(1.3em, var(--cell) * .66); height: auto; }
   .tile .words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); overflow: hidden; margin: .15em 0; }
-  .tile li > svg { width: 1em; height: 1em; margin: 0 .35em; }
-  .tile .none, .tile .problem, .tile .more { padding: 0 .45em; }
-  .more { grid-area: more; color: var(--dim); font-weight: 600; }
+  .tile .strict .word { overflow-wrap: normal; }
+  .tile li > svg { width: min(1em, var(--cell) * .5); height: auto; margin: 0 .35em; }
+  .more { grid-area: more; white-space: nowrap; color: var(--dim); font-weight: 600; }
   .tile .problem { grid-area: problem; }
+  .tile .problem, .tile .more { padding: .1em .45em; }
   .tile .list:not(.faces) .face { display: none; }
-  .last { white-space: nowrap; }
+  .last { white-space: nowrap; } 
+  /* Low: the button next to the notes, and no title. */
   .low { grid-template: "list head" minmax(0, 1fr) "more head" auto "problem problem" auto / minmax(0, 1fr) auto; }
-  .low header { grid-area: head; } .low .open { display: none; }
-  .low .list { align-content: center; }
+  .low .open, .low.slim header { display: none; } .low header { padding-left: .4em; }
+  .low .list { align-self: center; max-height: 100%; }
+  .low:has(.problem:not(:empty)) > :not(.problem) { display: none; } .low .problem { grid-area: 1 / 1 / -1 / -1; align-self: center; }
+
+  /* One thing to say, as large as there's room for: that there's nothing here. */
+  .say { grid-area: list; container-type: size; min-width: 0; }
+  .say > span { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: min(4cqh, .6em); text-align: center; line-height: 1.15; }
+  .say svg { width: min(40cqh, 56cqw, 8em); height: auto; color: var(--accent); stroke-width: 1.5; }
+  .say p { font-size: max(.95em, min(14cqh, 11cqw, 2.4em)); font-weight: 600; }
+  .say small { display: none; margin-top: .3em; color: var(--dim); font-weight: 400; font-size: .65em; }
+  @container (min-width: 16em) and (min-height: 9em) { .say small { display: block; } }
+  @container (min-aspect-ratio: 5/2) {
+    .say > span { flex-direction: row; gap: min(3cqw, 1.2em); text-align: left; }
+    .say svg { width: min(64cqh, 20cqw, 8em); }
+    .say p { font-size: max(1em, min(36cqh, 6cqw, 2.4em)); }
+  }
 
   /* Sized in cells, like the tiles: 1em is 0.3 of one, and the top row is one cell. Only fingers need more.
      Only the notes scroll, so the top needs nothing behind it: the page may be glass. */
@@ -65,7 +81,7 @@ const css = `
   .page li .change { cursor: pointer; }
   .page button.face { position: relative; } .page button.face::after { content: ""; position: absolute; inset: -.8em; }
   .edit, .pin, .bin, .adder { color: var(--dim); } .edit svg { width: 1em; height: 1em; }
-  .page .none { padding: 2em .3em; text-align: center; }
+  .page .none { padding: 2em .3em; text-align: center; color: var(--dim); }
   h2 { font-size: 1em; margin: 1.4em .3em .3em; } h2 small { font-size: .9em; font-weight: 400; color: var(--dim); margin-left: .5em; }
 `;
 
@@ -74,6 +90,7 @@ const ICONS = {
   ticked: '<circle cx="12" cy="12" r="8.5"/><path d="M8.2 12.3l2.7 2.7 5-5.4"/>',
   pin: '<path d="M8.5 4h7M10 4v5.5L7 14h10l-3-4.5V4"/><path d="M12 14v6.5"/>',
   plus: '<path d="M12 5.5v13M5.5 12h13"/>',
+  paper: '<path d="M5 4.5h14V14l-5.5 5.5H5zM19 14h-5.5v5.5M8.5 9h7M8.5 12.5h4"/>',
   back: '<path d="M14.5 5.5L8 12l6.5 6.5"/>',
   person: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/>',
   edit: '<path d="M5 19h3.5L19 8.5 15.5 5 5 15.5zM13 7.5l3.5 3.5"/>',
@@ -188,6 +205,8 @@ function keep(frame, draw, problem) {
     notes,
     send,
     tell,
+    /** Whether something was ticked here a moment ago. */
+    ticking: () => leaving.size > 0,
     /** A round box to tick a note off with, or to bring it back. */
     check: (note) => make("button", {
       className: "check", role: "checkbox", "aria-checked": String(!!note.done), "aria-label": note.done ? `Bring back: ${note.text}` : `Done: ${note.text}`,
@@ -215,72 +234,148 @@ function keep(frame, draw, problem) {
 
 // ---- the tile
 
-/**
- * How a tile can look, best first: the size of the text in em, and how many lines of a note to show. Wide tiles use two
- * columns, except in the first. Big enough to read from across the room, so one long note is cut before it makes all the
- * others small. The page has all of it.
- */
-const LOOKS = [[1.75, 99, "one"], [1.75, 99], [1.5, 99], [1.3, 99], [1.5, 4], [1.3, 4], [1.15, 99], [1.15, 4], [1.15, 3], [1.15, 2]];
-
 /** More than any tile has room for. */
-const MOST_ROWS = 30;
+const MOST_ROWS = 60;
+
+/**
+ * Picks the first look that everything fits in, in as few columns as it takes. If there's none, a `last` one, in the
+ * columns that show the most. `fits(look, columns, shown, strict)` tries one. Strict is without breaking a word in two,
+ * which happens only where even one column is too narrow for it.
+ */
+export function choose(count, looks, most, fits) {
+  const ways = [...Array.from({ length: most }, (_, i) => ({ columns: i + 1, strict: true })), { columns: 1, strict: false }];
+  for (const strict of [true, false])
+    for (const look of looks)
+      for (const way of ways) if (!look.last && way.strict === strict && fits(look, way.columns, count, strict)) return { look, ...way, shown: count };
+  let best = { shown: 0 };
+  for (const look of looks.filter((look) => look.last))
+    for (const way of ways) {
+      let [shown, high] = [0, count - 1];
+      while (shown < high) {
+        const half = Math.ceil((shown + high) / 2);
+        if (fits(look, way.columns, half, way.strict)) shown = half;
+        else high = half - 1;
+      }
+      if (shown > best.shown) best = { look, ...way, shown };
+    }
+  return best.shown ? best : { look: { ...looks.at(-1), lines: 1 }, columns: 1, strict: false, shown: 1 };
+}
+
+/** Lays out the notes, and says how many of the `total` there's no room for. */
+function fit(list, more, total, looks, most) {
+  const rows = [...list.children];
+  // Very long words may break at any size, or one of them would make all the others small.
+  const words = [...list.querySelectorAll(".words")].filter((el) => !/\S{18}/.test(el.textContent));
+  for (const el of words) el.classList.add("word");
+  const room = list.parentElement.clientHeight / parseFloat(getComputedStyle(list.parentElement).fontSize);
+  const lay = (look, columns, shown, strict) => {
+    list.style.fontSize = `${look.size}em`;
+    list.style.columnCount = columns;
+    list.style.setProperty("--lines", look.lines ?? 99);
+    list.classList.toggle("strict", strict);
+    rows.forEach((row, i) => { row.hidden = i >= shown; });
+    more.hidden = shown === total;
+    more.textContent = `and ${total - shown} more`;
+  };
+  const fits = (look, columns, shown, strict) => {
+    if (shown === rows.length && shown < total) return false;
+    if (shown * look.size * 1.25 > room * columns) return false; // never, so don't try
+    lay(look, columns, shown, strict);
+    return inside(list) && !(strict && words.some((el) => el.scrollWidth > el.clientWidth + 1));
+  };
+  list.style.setProperty("--air", "0em");
+  const best = choose(rows.length, looks, most, fits);
+  // What's left over goes between the rows.
+  for (const air of [0.8, 0.6, 0.4, 0.2, 0]) {
+    list.style.setProperty("--air", `${air}em`);
+    if (fits(best.look, best.columns, best.shown, best.strict)) break;
+  }
+  lay(best.look, best.columns, best.shown, best.strict);
+  return best;
+}
+const inside = (list) => list.scrollHeight <= list.clientHeight + 1 && list.scrollWidth <= list.clientWidth + 1;
+
+/**
+ * How the notes can look, best first: the size of the letters in em, and how many lines of each to show. One short note is
+ * as large as a real one. With several, a long one is cut before it makes all the others small. The page has all of it.
+ */
+export function looksFor({ cols, rows }, count) {
+  const side = Math.min(cols, rows);
+  const largest = count === 1 ? Math.min(5, Math.max(3, rows)) : count < 4 ? Math.min(3.2, Math.max(2.2, side * 0.35)) : Math.min(2.6, Math.max(2, side * 0.22));
+  const sizes = [1];
+  while (sizes[0] * 1.08 < largest) sizes.unshift(sizes[0] * 1.08);
+  const large = sizes.filter((size) => size >= 1.3).map((size) => ({ size }));
+  const small = sizes.filter((size) => size < 1.3).map((size) => ({ size }));
+  const cut = (looks, ...lines) => lines.flatMap((most) => looks.map((look) => ({ ...look, lines: most })));
+  return [
+    ...large, ...(count > 1 ? cut(large.filter((look) => look.size < 1.6), 8, 6, 5, 4) : []),
+    ...small, ...(count > 1 ? cut(small, 8, 6, 4, 3, 2) : cut(small.slice(-1), ...Array.from({ length: 23 }, (_, i) => 24 - i))),
+    ...[3, 2].map((lines) => ({ size: 1, lines, last: true })),
+  ];
+}
 
 function tile(el, frame) {
+  const { cols, rows } = frame;
   const count = make("span", { className: "count" });
   const list = make("ul", { className: "list" });
   const more = make("p", { className: "more", hidden: true });
+  const say = make("button", { className: "say", hidden: true }, make("span", {}, icon("paper"), make("p", {}, "No notes", make("small", {}, "Tap to write one"))));
   const problem = make("p", { className: "problem", role: "alert" });
-  el.append(make("div", { className: `tile${frame.rows < 3 ? " low" : ""}`, onclick: () => frame.openFull() },
-    make("header", {},
-      make("button", { className: "open", "aria-label": "Notes. Open" }, "Notes", count),
-      make("button", { className: "plus", "aria-label": "Add a note", onclick: (e) => { e.stopPropagation(); frame.openFull({ add: true }); } }, icon("plus"))),
-    list, more, problem));
+  const header = make("header", {},
+    make("button", { className: "open", "aria-label": "Notes. Open" }, "Notes", count),
+    make("button", { className: "plus", "aria-label": "Add a note", onclick: (e) => { e.stopPropagation(); frame.openFull({ add: true }); } }, icon("plus")));
+  header.style.fontSize = `${cols < 4 || rows < 4 ? 1 : Math.min(1.6, Math.max(1.1, Math.min(cols, rows) * 0.17))}em`;
+  el.append(make("div", { className: `tile${rows < 3 ? " low" : ""}${cols < 4 ? " slim" : ""}`, onclick: () => frame.openFull(data.notes.open.length ? null : { add: true }) },
+    header, list, more, say, problem));
 
-  /** Picks the first look where everything fits. In the last one, the notes there's no room for are counted instead. */
-  let unseen = 0;
-  const fits = () => list.scrollHeight <= list.clientHeight + 1 && list.scrollWidth <= list.clientWidth + 1;
-  const fitWords = () => {
-    const rows = [...list.children];
-    more.hidden = true;
-    for (const row of rows) row.hidden = false;
-    for (const [size, lines, one] of LOOKS) {
-      list.classList.toggle("two", frame.cols >= 10 && rows.length > 1 && !one);
-      list.style.fontSize = `${size}em`;
-      list.style.setProperty("--lines", lines);
-      if (!unseen && fits()) return;
-    }
-    if (frame.rows < 3) list.style.setProperty("--lines", 1);
-    more.hidden = false;
-    for (let shown = rows.length; ; shown--) {
-      more.textContent = `and ${rows.length - shown + unseen} more`;
-      if (shown === 1 || fits()) return;
-      rows[shown - 1].hidden = true;
-    }
-  };
   /** Faces come last. When not all fit, the ones that would need a line of their own go, and never one on a note that's cut. */
-  const fit = () => {
-    list.classList.remove("faces");
-    fitWords();
+  const layOut = () => {
+    const total = data.notes.open.length;
+    say.hidden = total > 0;
+    list.hidden = !total;
+    more.hidden = true;
+    if (!total) return;
+    const fitAll = (faces) => {
+      list.classList.toggle("faces", faces);
+      return fit(list, more, total, looksFor(frame, total), Math.max(1, Math.floor(cols / 4)));
+    };
+    // A note by itself leaves room for its face, unless that would cut its words.
+    if (total > 1 || fitAll(true).look.lines) fitAll(false);
     const signed = [...list.querySelectorAll(".face")].map((face) => ({ face, words: face.closest(".words") }));
     for (const s of signed) s.height = s.words.clientHeight;
     const hide = (when) => { for (const s of signed) s.face.hidden = when(s); };
     hide(() => false);
     list.classList.add("faces");
-    hide(({ words }) => words.scrollHeight > words.clientHeight + 4);
-    if (!fits()) hide(({ words, height }) => words.scrollHeight > height + 4);
-    if (!fits()) list.classList.remove("faces");
+    hide(({ words }) => words.scrollHeight > words.clientHeight + 4 || words.scrollWidth > words.clientWidth + 1);
+    if (!inside(list)) hide(({ words, height }) => words.scrollHeight > height + 4 || words.scrollWidth > words.clientWidth + 1);
+    if (!inside(list)) list.classList.remove("faces");
   };
+
+  /** What the notes were laid out for. */
+  let drawn = {};
   const data = keep(frame, ({ open }) => {
-    unseen = Math.max(0, open.length - MOST_ROWS);
     count.textContent = open.filter((n) => !n.done).length || "";
-    redraw(list, ...(open.length
-      ? open.slice(0, MOST_ROWS).map((n) => make("li", { "data-id": n.id, className: `${n.pinned ? "pinned" : ""}${n.done ? " off" : ""}` }, data.check(n), signed(make("span", { className: "words" }), n, faceOf(frame, n)), n.pinned && icon("pin")))
-      : [make("li", { className: "none" }, "No notes")]));
-    fit();
+    const now = { rows: JSON.stringify([open.map((n) => [n.id, n.text, n.pinned, n.by]), frame.people()]), problem: problem.textContent };
+    // While someone's ticking, only the circles change: no row moves, and none is replaced under a finger.
+    if (now.problem === drawn.problem && (data.ticking() || now.rows === drawn.rows)) {
+      for (const row of list.children) {
+        const note = open.find((n) => n.id === row.dataset.id);
+        if (!note || row.classList.contains("off") === !!note.done) continue;
+        row.classList.toggle("off", !!note.done);
+        const check = row.querySelector(".check");
+        const focused = check.matches(":focus");
+        check.replaceWith(data.check(note));
+        if (focused) row.querySelector(".check").focus({ preventScroll: true });
+      }
+      return;
+    }
+    drawn = now;
+    redraw(list, ...open.slice(0, MOST_ROWS).map((n) => make("li", { "data-id": n.id, className: `${n.pinned ? "pinned" : ""}${n.done ? " off" : ""}` }, data.check(n), signed(make("span", { className: "words" }), n, faceOf(frame, n)), n.pinned && cols > 4 && icon("pin"))));
+    layOut();
   }, problem);
 
   // Fonts differ in width, and may arrive after the notes.
-  const again = () => requestAnimationFrame(fit);
+  const again = () => requestAnimationFrame(layOut);
   frame.onTheme(again);
   document.fonts.addEventListener("loadingdone", again);
   return { start: data.start, stop: () => { data.stop(); document.fonts.removeEventListener("loadingdone", again); } };

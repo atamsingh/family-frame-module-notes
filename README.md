@@ -22,9 +22,9 @@ There's nothing to set up. For faces, add your family in Settings, under Family.
 - **Tap +** to write one, or anywhere else for the full page.
 - Pinned notes are at the top, in bold and with a pin. Under them, the newest is first.
 - The face of whoever added a note comes after its last word, where there's room. Words always come first.
-- The text is as big as fits. When there are too many notes for the tile, it says how many more there are.
-
-Sizes: 6x4, 6x6, 6x2, 4x4, 4x6, 12x4 and 12x6.
+- **Any size works**, from 3x2 to 12x12. The text is as big as fits: one short note is large, and many get smaller and go
+  in columns. A long one is cut before it makes all the others small. When there are too many notes for the tile, it says how
+  many more there are.
 
 ## The full page
 
@@ -63,11 +63,11 @@ Colours and fonts come from the frame's theme.
 
 ## Change it
 
-There's no build step: `views.js` draws and `server.js` keeps the notes. `node --test` checks the server half, and what
-assistants can do. To redo the pictures, run this in a copy of the Family Frame repo:
+There's no build step: `views.js` draws and `server.js` keeps the notes. `node --test` checks the server half, what
+assistants can do, and how a tile decides what fits. To redo the pictures, run this in a copy of the Family Frame repo:
 
 ```bash
 npm run pictures -- ../family-frame-module-notes
 ```
 
-To release a version, change `version` in `module.json`, commit, and tag the commit with the same number, like `v1.1.0`.
+To release a version, change `version` in `module.json`, commit, and tag the commit with the same number, like `v1.2.0`.
