@@ -20,9 +20,11 @@ const css = `
   /* A face signs the note, after its last word. Just less than a line high, so it never makes one taller. */
   .face { vertical-align: top; font-size: .8em; font-weight: 400; line-height: 1; margin: .03em 0 0 .3em; }
 
-  /* The tile. The notes are as large as they fit: see fit(). Fingers get rows of 44px, where cells aren't smaller than that. */
-  .tile { --row: 0px; --tap: max(2em, var(--row)); height: 100%; box-sizing: border-box; padding: .35em .5em; overflow: hidden; display: grid; grid-template: "head" auto "list" minmax(0, 1fr) "more" auto "problem" auto / minmax(0, 1fr); cursor: pointer; }
-  @media (pointer: coarse) { .tile { font-size: max(1em, 12px); --row: clamp(32px, var(--cell) * .55, 44px); } }
+  /* The tile. The notes are as large as they fit: see fit(). Fingers get rows of 44px, where cells aren't smaller than that.
+     --zoom is how large everything is, next to how it is at 100 percent: what someone chose, or less when that doesn't fit.
+     --high and --wide are a hundredth of the room for .say, at 100 percent and then as much larger or smaller. */
+  .tile { --zoom: var(--text-scale, 1); --high: 1cqh; --wide: 1cqw; font-size: calc(1em / var(--text-scale, 1) * var(--zoom)); --row: 0px; --tap: max(2em, var(--row)); height: 100%; box-sizing: border-box; padding: .35em .5em; overflow: hidden; display: grid; grid-template: "head" auto "list" minmax(0, 1fr) "more" auto "problem" auto / minmax(0, 1fr); cursor: pointer; }
+  @media (pointer: coarse) { .tile { font-size: max(12px, max(1em / var(--text-scale, 1), 12px) * var(--zoom)); --row: clamp(32px, var(--cell) * .55, 44px); } }
   .tile header { grid-area: head; display: flex; align-items: center; gap: .4em; }
   .open { flex: 1; min-width: 0; min-height: var(--tap); padding: 0 .4em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .plus { width: var(--tap); height: var(--tap); flex: none; display: grid; place-items: center; border-radius: .6em; background: var(--field); }
@@ -47,14 +49,14 @@ const css = `
   /* One thing to say, as large as there's room for: that there's nothing here. */
   .say { grid-area: list; container-type: size; min-width: 0; }
   .say > span { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: min(4cqh, .6em); text-align: center; line-height: 1.15; }
-  .say svg { width: min(40cqh, 56cqw, 8em); height: auto; color: var(--accent); stroke-width: 1.5; }
-  .say p { font-size: max(.95em, min(14cqh, 11cqw, 2.4em)); font-weight: 600; }
+  .say svg { width: min(40 * var(--high), 56 * var(--wide), 8em); height: auto; color: var(--accent); stroke-width: 1.5; }
+  .say p { font-size: max(.95em, min(14 * var(--high), 11 * var(--wide), 2.4em)); font-weight: 600; }
   .say small { display: none; margin-top: .3em; color: var(--dim); font-weight: 400; font-size: .65em; }
   @container (min-width: 16em) and (min-height: 9em) { .say small { display: block; } }
   @container (min-aspect-ratio: 5/2) {
     .say > span { flex-direction: row; gap: min(3cqw, 1.2em); text-align: left; }
-    .say svg { width: min(64cqh, 20cqw, 8em); }
-    .say p { font-size: max(1em, min(36cqh, 6cqw, 2.4em)); }
+    .say svg { width: min(64 * var(--high), 20 * var(--wide), 8em); }
+    .say p { font-size: max(1em, min(36 * var(--high), 6 * var(--wide), 2.4em)); }
   }
 
   /* Sized in cells, like the tiles: 1em is 0.3 of one, and the top row is one cell. Only fingers need more.
@@ -258,11 +260,35 @@ export function choose(count, looks, most, fits) {
       }
       if (shown > best.shown) best = { look, ...way, shown };
     }
-  return best.shown ? best : { look: { ...looks.at(-1), lines: 1 }, columns: 1, strict: false, shown: 1 };
+  return best.shown ? best : { look: { ...looks.at(-1), lines: 1 }, columns: 1, strict: false, shown: 1, forced: true };
 }
 
-/** Lays out the notes, and says how many of the `total` there's no room for. */
-function fit(list, more, total, looks, most) {
+/**
+ * How large to make everything, next to 100 percent: what someone chose, or the largest below it that fits. Smaller always
+ * fits. It goes down in steps of five hundredths, so choosing more never gives less.
+ */
+export function zoomFor(chosen, fits) {
+  let percent = Math.round(chosen * 100);
+  while (!fits(percent / 100) && percent > 100) percent = Math.max(100, percent - 5);
+  return percent / 100;
+}
+
+/**
+ * The looks with letters like in `look`, the one that was best at 100 percent: with everything in them, and then with less.
+ * Notes that were whole there aren't cut to make them larger. `shrink` is for letters that get smaller than 1em, which is
+ * never too small to read.
+ */
+export function alike(looks, look, shrink = 1) {
+  const same = looks.filter((l) => l.size === look.size && !l.last && (!l.lines || look.lines));
+  const less = (look.lines ? [undefined, 3, 2] : [undefined]).map((lines) => ({ size: look.size, lines, last: true }));
+  return [...same, { ...look, last: false }, ...less].map((l) => ({ ...l, size: Math.max(l.size * shrink, Math.min(l.size, 1)) }));
+}
+
+/**
+ * Lays out the notes, and says how many of the `total` there's no room for. Gives what `choose` chose, and if it `fitted`.
+ * With `whole`, no word may break in two.
+ */
+function fit(list, more, total, looks, most, whole) {
   const rows = [...list.children];
   // Very long words may break at any size, or one of them would make all the others small.
   const words = [...list.querySelectorAll(".words")].filter((el) => !/\S{18}/.test(el.textContent));
@@ -279,21 +305,23 @@ function fit(list, more, total, looks, most) {
   };
   const fits = (look, columns, shown, strict) => {
     if (shown === rows.length && shown < total) return false;
+    if (whole && !strict) return false;
     if (shown * look.size * 1.25 > room * columns) return false; // never, so don't try
     lay(look, columns, shown, strict);
     return inside(list) && !(strict && words.some((el) => el.scrollWidth > el.clientWidth + 1));
   };
   list.style.setProperty("--air", "0em");
   const best = choose(rows.length, looks, most, fits);
+  let fitted = false;
   // What's left over goes between the rows.
   for (const air of [0.8, 0.6, 0.4, 0.2, 0]) {
     list.style.setProperty("--air", `${air}em`);
-    if (fits(best.look, best.columns, best.shown, best.strict)) break;
+    if ((fitted = fits(best.look, best.columns, best.shown, best.strict))) break;
   }
   lay(best.look, best.columns, best.shown, best.strict);
-  return best;
+  return { ...best, fitted: fitted && !best.forced };
 }
-const inside = (list) => list.scrollHeight <= list.clientHeight + 1 && list.scrollWidth <= list.clientWidth + 1;
+const inside = (box) => box.scrollHeight <= box.clientHeight + 1 && box.scrollWidth <= box.clientWidth + 1;
 
 /**
  * How the notes can look, best first: the size of the letters in em, and how many lines of each to show. One short note is
@@ -321,24 +349,48 @@ function tile(el, frame) {
   const more = make("p", { className: "more", hidden: true });
   const say = make("button", { className: "say", hidden: true }, make("span", {}, icon("paper"), make("p", {}, "No notes", make("small", {}, "Tap to write one"))));
   const problem = make("p", { className: "problem", role: "alert" });
+  const title = make("button", { className: "open", "aria-label": "Notes. Open" }, "Notes", count);
   const header = make("header", {},
-    make("button", { className: "open", "aria-label": "Notes. Open" }, "Notes", count),
+    title,
     make("button", { className: "plus", "aria-label": "Add a note", onclick: (e) => { e.stopPropagation(); frame.openFull({ add: true }); } }, icon("plus")));
   header.style.fontSize = `${cols < 4 || rows < 4 ? 1 : Math.min(1.6, Math.max(1.1, Math.min(cols, rows) * 0.17))}em`;
-  el.append(make("div", { className: `tile${rows < 3 ? " low" : ""}${cols < 4 ? " slim" : ""}`, onclick: () => frame.openFull(data.notes.open.length ? null : { add: true }) },
-    header, list, more, say, problem));
+  const box = make("div", { className: `tile${rows < 3 ? " low" : ""}${cols < 4 ? " slim" : ""}`, onclick: () => frame.openFull(data.notes.open.length ? null : { add: true }) },
+    header, list, more, say, problem);
+  el.append(box);
+
+  /** Everything at 100 percent first. That decides how large the notes are, and then it all gets larger or smaller together. */
+  const layOut = () => {
+    for (const name of ["--high", "--wide"]) box.style.removeProperty(name);
+    let first, em, room;
+    const at = (zoom) => {
+      box.style.setProperty("--zoom", zoom);
+      for (const [name, most] of Object.entries(room ?? {})) box.style.setProperty(name, `${(most / 100) * zoom}px`);
+      const now = parseFloat(getComputedStyle(box).fontSize);
+      em ??= now;
+      const done = place(zoom, zoom === 1 ? undefined : (looks) => alike(looks, first.look, em * zoom / now), first?.strict);
+      first ??= done;
+      return done.fitted && [box, title, more].every(inside);
+    };
+    at(1);
+    const chosen = frame.text ?? 1;
+    if (chosen === 1) return;
+    const { height, width } = getComputedStyle(say);
+    room = { "--high": parseFloat(height) || 0, "--wide": parseFloat(width) || 0 };
+    zoomFor(chosen, at);
+  };
 
   /** Faces come last. When not all fit, the ones that would need a line of their own go, and never one on a note that's cut. */
-  const layOut = () => {
+  const place = (zoom, pick = (looks) => looks, whole = false) => {
     const total = data.notes.open.length;
     say.hidden = total > 0;
     list.hidden = !total;
     more.hidden = true;
-    if (!total) return;
+    if (!total) return { fitted: inside(say) };
     const fitAll = (faces) => {
       list.classList.toggle("faces", faces);
-      return fit(list, more, total, looksFor(frame, total), Math.max(1, Math.floor(cols / 4)));
+      return (best = fit(list, more, total, pick(looksFor(frame, total)), Math.max(1, Math.floor(cols / 4 / zoom)), whole));
     };
+    let best;
     // A note by itself leaves room for its face, unless that would cut its words.
     if (total > 1 || fitAll(true).look.lines) fitAll(false);
     const signed = [...list.querySelectorAll(".face")].map((face) => ({ face, words: face.closest(".words") }));
@@ -347,8 +399,10 @@ function tile(el, frame) {
     hide(() => false);
     list.classList.add("faces");
     hide(({ words }) => words.scrollHeight > words.clientHeight + 4 || words.scrollWidth > words.clientWidth + 1);
+    if (!inside(list)) hide(() => false); // or this sees no overflow where a face is hidden already, and brings it back
     if (!inside(list)) hide(({ words, height }) => words.scrollHeight > height + 4 || words.scrollWidth > words.clientWidth + 1);
     if (!inside(list)) list.classList.remove("faces");
+    return best;
   };
 
   /** What the notes were laid out for. */
