@@ -2,10 +2,56 @@
   "id": "notes",
   "name": "Notes",
   "description": "Short notes for the whole family. Pin the ones that matter, tick them off when they're dealt with, and bring one back if that was a mistake.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "contract": 1,
   "views": [
     { "id": "list", "sizes": ["6x4", "6x6", "6x2", "4x4", "4x6", "12x4", "12x6"] },
     { "id": "page", "sizes": ["full"] }
+  ],
+  "actions": [
+    {
+      "id": "list", "title": "See the notes", "kind": "look",
+      "description": "The family's notes, pinned ones first and then the newest. Each has an id, its text, whether it's pinned, when it was added and who added it, if that's known.",
+      "input": {
+        "properties": {
+          "done": { "type": "boolean", "description": "true to also get the notes that were ticked off in the last week" }
+        }
+      }
+    },
+    {
+      "id": "add", "title": "Add a note", "kind": "change",
+      "description": "Puts a short note on the wall for the whole family to read. A note that's there already isn't added twice. Gives the note with its id.",
+      "input": {
+        "properties": {
+          "text": { "type": "string", "maxLength": 300, "description": "What it says, on one line. At most 300 characters. Who wrote it is shown next to it, so leave that out" },
+          "pinned": { "type": "boolean", "description": "true keeps it at the top, for one that matters" }
+        },
+        "required": ["text"]
+      }
+    },
+    {
+      "id": "change", "title": "Change a note", "kind": "change",
+      "description": "Changes what a note says, pins or unpins it, or ticks it off when it's dealt with. Give only what should change. A note that's ticked off leaves the wall, and can be brought back for a week.",
+      "input": {
+        "properties": {
+          "id": { "type": "string", "description": "Its id, from notes_list" },
+          "text": { "type": "string", "maxLength": 300, "description": "The whole new text. At most 300 characters. Needs was" },
+          "was": { "type": "string", "description": "What the note said when you read it, so a change someone just made on the wall isn't lost" },
+          "pinned": { "type": "boolean", "description": "true to pin it to the top, false to unpin it" },
+          "done": { "type": "boolean", "description": "true when it's dealt with, false to bring it back" }
+        },
+        "required": ["id"]
+      }
+    },
+    {
+      "id": "remove", "title": "Delete notes", "kind": "remove",
+      "description": "Deletes notes for good. For a note that's been dealt with, use notes_change with done instead. Gives the text of what was deleted.",
+      "input": {
+        "properties": {
+          "ids": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 200, "description": "Ids from notes_list" }
+        },
+        "required": ["ids"]
+      }
+    }
   ]
 }

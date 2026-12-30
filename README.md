@@ -43,6 +43,18 @@ Sizes: 6x4, 6x6, 6x2, 4x4, 4x6, 12x4 and 12x6.
 
 Half a note is kept for ten minutes, also when you go back to the wall. In a family of one there are no faces.
 
+## Ask an assistant
+
+You can also just ask Claude, or another assistant. Connect it first, in Settings, under Assistants. Then say things
+like:
+
+- "Put a note on the wall: swim bag is by the door."
+- "What notes are there?"
+- "The dentist forms are done, take that note off."
+
+It can see the notes, add one, change, pin or tick off one, and delete them. A note it adds has your face. One that's
+ticked off stays under Done for a week. One that's deleted is gone, and here it doesn't have to be ticked off first.
+
 ## Themes
 
 Colours and fonts come from the frame's theme.
@@ -51,8 +63,8 @@ Colours and fonts come from the frame's theme.
 
 ## Change it
 
-There's no build step: `views.js` draws and `server.js` keeps the notes. `node --test` checks the server half. To redo the
-pictures, run this in a copy of the Family Frame repo:
+There's no build step: `views.js` draws and `server.js` keeps the notes. `node --test` checks the server half, and what
+assistants can do. To redo the pictures, run this in a copy of the Family Frame repo:
 
 ```bash
 npm run pictures -- ../family-frame-module-notes
