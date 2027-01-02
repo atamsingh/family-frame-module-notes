@@ -32,6 +32,7 @@ const css = `
   .tile button.check { flex: none; align-self: stretch; box-sizing: content-box; width: 1.75em; margin-left: -.7em; padding-left: .7em; justify-items: start; }
   .tile .check svg { width: 1.5em; height: 1.5em; margin-left: -.13em; }
   .tile .pinned .words { font-weight: 700; } .tile .pinned > svg { width: 1em; height: 1em; margin-left: .3em; }
+  .tile .list .small { font-size: var(--quiet, .83em); }
   .tile .bare .face, .tile .timeless .small { display: none; }
   .tile .done .check { flex: none; width: 1.75em; justify-items: start; } .tile .done .words { font-weight: 400; color: var(--dim); } .tile .extra .title { color: var(--dim); }
   .last { white-space: nowrap; }
@@ -495,6 +496,22 @@ export function waysOf(notes, { times, faces }, measured) {
   return { total: notes.length, variants: (times ? [true, false] : [false]).flatMap((t) => whose.map((f) => way(t, f))), sparse: whose.map((f) => way(false, f)) };
 }
 
+/** The largest letters that are still pleasant for so many open notes, in em, and the largest for what was done. */
+export const pleasant = (count) => [3.2, 3.2, 2.6, 2.3, 2.1][count] ?? (count < 7 ? 1.9 : count < 13 ? 1.6 : 1.3);
+const DONE = 1.5;
+
+/**
+ * A layout with what's left of `height` between its rows, so that it fills its room. Under large letters, when a note was written doesn't
+ * grow along: `small` is the size of those words in pixels.
+ */
+export function seated(layout, { height, least, small }, most = 1.3) {
+  const { letters } = layout, lines = [...layout.lines], quiet = Math.min(SMALL * letters, Math.max(0.58 * letters, small));
+  const cols = layout.cols.map((col) => col.map((b) => Math.max(b.flat ? 0 : least, letters * (lines.shift() * LINE + 0.3) + (b.small ? quiet * LINE : 0))));
+  const high = Math.max(...cols.map((col) => col.reduce((a, b) => a + b, 0)));
+  const air = Math.max(0, Math.min(...cols.map((col) => Math.min((height - col.reduce((a, b) => a + b, 0)) / col.length, col[0] * most))));
+  return { ...layout, high, air, quiet, full: Math.min(1, Math.max(...cols.map((col) => col.reduce((a, b) => a + b + air, 0))) / height) };
+}
+
 function tile(el, frame) {
   const { cols, rows } = frame;
   const count = make("span", { className: "count" });
@@ -511,9 +528,10 @@ function tile(el, frame) {
   const box = make("div", { className: "tile", onclick: () => frame.openFull(data.notes.open.length ? null : { add: true }) }, part);
   el.append(box);
 
-  const wear = (place, zoom, m = measure(frame, box, zoom)) => {
+  const wear = (place, zoom, m = measure(frame, box, zoom), split = 0.5) => {
     box.className = `tile ${place}${low ? " low" : ""}${tiny ? " tiny" : ""}`;
     box.style.setProperty("--zoom", zoom);
+    box.style.gridTemplateColumns = place.startsWith("beside") ? `minmax(0, ${split}fr) minmax(0, ${1 - split}fr)` : "";
     for (const [name, value] of Object.entries(m.vars)) box.style.setProperty(name, value);
     place ? box.append(done) : done.remove();
   };
@@ -539,7 +557,9 @@ function tile(el, frame) {
         wear(place && `${place} quiet`, zoom);
         if (place) {
           const m = measure(frame, box, zoom), width = place === "beside" ? m.width / 2 - m.pad.x : m.width;
-          drawDone(arrange(week, { width, height: place === "beside" ? m.body : (m.body - m.head) / 2, letters: m.letters(place === "beside" ? 1.15 : 0.9) * PANEL, least: 0 }));
+          const height = place === "beside" ? m.body : (m.body - m.head) / 2, look = (step) => arrange(week, { width, height, letters: m.letters(step) * PANEL, least: 0 });
+          const best = grow(look, DONE);
+          drawDone(best && seated(best, { height, least: 0, small: 0 }));
         }
         if (zoom <= 1 || [say, title].every((e) => !over(e))) return;
       }
@@ -583,9 +603,18 @@ function tile(el, frame) {
         for (const step of steps) if (step > from.a && step <= cap && (!place || step <= from.b * 1.35)) { const larger = look(place, step, from.b); if (better(larger, first)) usual = larger; }
         break;
       }
-      const fit = zoomed(text, usual, (zoom) => look(usual.place, usual.a, usual.b, zoom) ?? look("", usual.a, usual.b, zoom));
+      const again = (base) => (zoom) => look(base.place, base.a, base.b, zoom) ?? look("", base.a, base.b, zoom);
+      const full = fill(usual, what, week, places, share);
+      let fit = full;
+      if (usual && text < 1) fit = zoomed(text, full, (zoom) => (full === usual ? null : place(full, zoom, what, week, share)) ?? again(usual)(zoom));
+      // Larger letters may leave no room for some notes, but never for no larger letters than there are already.
+      if (usual && text > 1) {
+        const larger = fill(zoomed(text, usual, again(usual)), what, week, places, share);
+        if (larger.letters > full.letters * 0.9) fit = larger;
+      }
       if (!fit) return;
-      wear(fit.place, fit.zoom, fit.m);
+      wear(fit.place, fit.zoom, fit.m, fit.split);
+      box.style.setProperty("--quiet", fit.quiet ? `${fit.quiet}px` : "");
       if (fit.after) drawDone(fit.after);
       list.classList.toggle("bare", !fit.way.signed);
       list.classList.toggle("timeless", !fit.way.timed);
@@ -597,6 +626,68 @@ function tile(el, frame) {
       for (const shorter of [() => { if (left) more.textContent = `${left} more`; }, () => { if (left) more.textContent = `+${left}`; }, () => { title.firstChild.textContent = ""; }]) { if (!fit.m.low && (over(part.firstChild) || over(title) || dotted(title.firstChild))) shorter(); }
       if (![list.firstChild, done.querySelector(".columns")].some((e) => e?.isConnected && over(e))) return;
     }
+  }
+  /** What was laid out, in letters as large as `a` for the notes and `b` for what was done, sharing the tile by `split`, or null when that doesn't fit. */
+  function place({ place, split, columns, a, b, most = [1, 2, 3], parts = 0, beside = place === "beside" }, zoom, what, week, share, good = (x) => x.whole) {
+    const m = measure(frame, box, zoom), side = beside, all = m.width + 2 * m.pad.x;
+    const width = (side ? all * split - 2 * m.pad.x : m.width - (low ? m.row + 0.5 * m.em : 0)) * share;
+    const height = ((m.low ? m.height : m.body) - problem.offsetHeight) * share, seat = { least: m.row, small: 0.85 * m.em };
+    const open = arrange({ ...what, columns, whole: most, cut: [], sparse: [] }, { width, height: height * 1.3, letters: m.letters(a), least: m.row });
+    if (!open || !good(open)) return null;
+    const own = seated(open, { ...seat, height });
+    if (own.high > height) return null;
+    const found = { m, zoom, place, split, columns, a, b, most, parts };
+    if (!place) return { ...own, ...found, ink: own.high / height };
+    const room = side ? height : height - own.high - m.head - 0.1 * m.em - 2 * m.pad.y, letters = m.letters(b) * PANEL;
+    const done = room > letters * 2 && arrange({ ...week, columns: parts || 1 }, { width: side ? (all * (1 - split) - 2 * m.pad.x) * share : width, height: room, letters, least: 0 });
+    if (!done) return null;
+    if (side) { const after = seated(done, { height: room, least: 0, small: 0 }); return { ...own, ...found, after, ink: own.high / height, full: own.full * 0.7 + after.full * 0.3 }; }
+    // Under each other they share what's left over, by how large they are.
+    const count = (x) => Math.max(...x.cols.map((c) => c.length)), rest = Math.max(0, room - done.high), ours = count(own) * own.letters;
+    const top = seated(open, { ...seat, height: own.high + rest * ours / (ours + count(done) * done.letters) }), after = seated(done, { height: done.high + rest - top.air * count(own), least: 0, small: 0 });
+    return { ...top, ...found, after, ink: (height - rest) / height, full: 1 - Math.max(0, rest - top.air * count(own) - after.air * count(done)) / height };
+  }
+  /**
+   * That layout, made to fill the tile when everything there is to tell is in it: in every way to share the tile, with letters and rows as large
+   * as is pleasant. A note that fits on one line stays on one. With much of
+   * the tile empty it may take a second, and a long one more, but only for letters that are a good third larger.
+   */
+  function fill(usual, what, week, places, share) {
+    if (!usual?.whole || tiny) return usual;
+    const { zoom } = usual, count = usual.total, enough = { ...what, variants: what.variants.slice(0, usual.variant + 1) };
+    const sizes = (most, least) => [...Array.from({ length: 32 }, (_, i) => most / 1.05 ** i).filter((x) => x > least), least].concat(least < usual.a && usual.a < most ? [usual.a] : []).sort((x, y) => y - x);
+    const score = (x) => Math.log(x.a) + 0.9 * Math.log(x.full) + (x.after ? 0.3 * Math.log(x.b) : 0);
+    const kept = (x) => x?.after.shown >= usual.after.shown && x.after.lines.every((n, i) => n <= usual.after.lines[i]);
+    /** The first that fits of sizes that get smaller. */
+    const first = (list, look) => {
+      let found = null;
+      for (let [low, high] = [0, list.length]; low < high;) {
+        const half = (low + high) >> 1, x = look(list[half]);
+        if (x) [found, high] = [x, half];
+        else low = half + 1;
+      }
+      return found;
+    };
+    const best = (most, good) => {
+      let best = null;
+      const consider = (x) => { if (x && (!best || score(x) > score(best))) best = x; };
+      for (const where of usual.place ? places.filter(Boolean) : [""]) for (const split of where === "beside" ? [0.5, 0.56, 0.62, 0.68] : [1]) for (const columns of [1, 2, 3].filter((n) => n <= Math.min(count, cols / 4))) {
+        const look = (a, more) => place({ place: "", split: where === "beside" ? split : 1, columns, a, most, ...more }, zoom, enough, week, share, good);
+        const alone = first(sizes(pleasant(count), 0.75), (a) => look(a, { beside: where === "beside" }));
+        if (!where || !alone) { consider(alone); continue; }
+        // Next to each other, neither takes room from the other. Under each other, smaller notes leave more for what was done.
+        for (const a of where === "beside" ? [alone.a] : sizes(alone.a, 0.75).filter((_, i) => !(i % 2))) for (const parts of where === "below" ? [1, 2, 3].filter((n) => n <= cols / 4) : [1]) {
+          consider(first(sizes(Math.min(DONE, Math.max(usual.b, a * 0.85)), 0.75), (b) => { const x = look(a, { place: where, b, parts }); return kept(x) ? x : null; }));
+        }
+      }
+      return best;
+    };
+    // Never in smaller letters, unless that puts all of them on one line.
+    const large = (x) => asGood(x, usual) && x.letters >= usual.letters - 0.01, wrapped = zoom <= 1 && usual.lines.some((n) => n > 1);
+    const same = (count > 1 && best([1], wrapped ? (x) => asGood(x, usual) : large)) || best([1, 2, 3], large) || usual;
+    if (count > 6 || same.ink > 0.7) return same;
+    const taller = best([2, 30], (x) => x.shown >= usual.shown && x.variant <= usual.variant && x.broken <= usual.broken && x.lines.every((n, i) => n <= Math.max(2, usual.lines[i] * 1.7)));
+    return taller?.a >= same.a * 1.35 ? taller : same;
   }
   const drawNote = (n) => make("li", { "data-id": n.id, className: `item${n.pinned ? " pinned" : ""}${n.done ? " off" : ""}` }, data.check(n),
     make("span", { className: "text" }, signed(make("span", { className: "words" }), n, faceOf(frame, n)), make("span", { className: "small" }, since(n.at))), n.pinned && cols > 4 && icon("pin"));

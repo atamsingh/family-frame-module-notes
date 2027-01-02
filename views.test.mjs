@@ -1,7 +1,7 @@
 // How the tile decides what fits. Run with: node --test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { since, waysOf, arrange, grow, largest, linesOf, measure, STEPS, zoomed } from "./views.js";
+import { pleasant, seated, since, waysOf, arrange, grow, largest, linesOf, measure, STEPS, zoomed } from "./views.js";
 
 // ---- How a list fits its tile. The same in Chores, Groceries and Notes, like the code it checks.
 
@@ -121,4 +121,28 @@ test("when it was written goes first where there's no room, then the faces, and 
   const [[a, b], [c]] = [variants[0](2), variants[1](1)];
   assert.ok(a.words.at(-1).wide > c.words.at(-1).wide && a.side > b.side && a.small && !variants[2](1)[0].small);
   assert.ok(sparse.every((v) => !v.timed));
+});
+
+test("the fewer notes, the larger their letters may get", () => {
+  for (let n = 1; n < 40; n++) assert.ok(pleasant(n) >= pleasant(n + 1), `${n}`);
+  assert.ok(pleasant(4) > largest(4) && pleasant(40) === largest(40));
+});
+
+test("rows share what's left of the room, and stay a list when there's far too much of it", () => {
+  const rows = (...texts) => arrange({ total: texts.length, variants: [(n) => texts.slice(0, n).map((t) => block(t, { small: 1 }))] }, space(600, 900, 40));
+  const layout = rows("One", "Two", "Three", "Four"), at = (height) => seated(layout, { height, least: 44, small: 20 });
+  for (const height of [420, 500, 600]) {
+    const x = at(height);
+    assert.ok(Math.abs(x.high + 4 * x.air - height) < 0.01 && x.full > 0.99, `${height}`);
+  }
+  const tall = at(3000);
+  assert.ok(tall.air <= (tall.high / 4) * 1.3 + 0.01 && tall.full < 0.5);
+  assert.equal(at(100).air, 0);
+});
+
+test("when a note was written stays quiet under large letters", () => {
+  const at = (letters) => seated(arrange({ total: 1, variants: [() => [block("One", { small: 1 })]] }, space(600, 900, letters)), { height: 900, least: 44, small: 22 }).quiet;
+  assert.ok(Math.abs(at(20) - 16.6) < 0.01, "as large as it was");
+  assert.equal(at(30), 22);
+  assert.ok(at(80) > 40 && at(80) < 50);
 });
