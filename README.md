@@ -22,9 +22,9 @@ There's nothing to set up. For faces, add your family in Settings, under Family.
 - **Tap +** to write one, or anywhere else for the full page.
 - Pinned notes are at the top, in bold and with a pin. Under them, the newest is first.
 - The face of whoever added a note comes after its last word, where there's room. Words always come first.
-- **Any size works**, from 3x2 to 12x12. The text is as big as fits: one short note is large, and many get smaller and go
-  in columns. A long one is cut before it makes all the others small. When there are too many notes for the tile, it says how
-  many more there are. **Text size**, under Arrange the wall, makes everything on the tile smaller or larger.
+- **With more room** it says when each note was written, and then what was done this week, next to the open ones or under them.
+- **Any size works**, from 3x2 to 12x12. One short note is large, and many go in columns. A long one takes up to three lines,
+  and is cut before others are left out. When there are too many notes for the tile, it says how many more there are. **Text size**, under Arrange the wall, makes everything on the tile smaller or larger.
 
 ## The full page
 
